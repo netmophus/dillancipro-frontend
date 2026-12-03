@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Box, Typography, IconButton, Drawer, Button } from "@mui/material";
+import { Box, Typography, IconButton, Drawer, Button, Dialog } from "@mui/material";
 import {
   LocationOn,
   Close,
@@ -18,12 +18,7 @@ import {
   Event,
   Tune,
   Info,
-  GpsFixed,
-  CalendarMonth,
-  Schedule,
-  Receipt,
   Chair,
-  Tag,
   Balcony,
   Garage,
   LocalParking,
@@ -37,23 +32,23 @@ import {
   ChevronLeft,
   ChevronRight,
   Business,
-  Directions,
-  OpenInNew,
-  Savings,
-  Stairs,
-  Route,
   Dashboard,
   Checklist,
   Gavel,
+  Call,
+  WhatsApp,
 } from "@mui/icons-material";
 import { decimalToDMS } from "../../utils/coordinateUtils";
 import { BASE_SERVER_URL } from "../../config/config";
+import { CONTACT } from "../../config/contact";
 
 // Charte Dillanci
-const NIGHT = "#101C36";
-const GREEN = "#008557";
-const GREEN_DEEP = "#005C48";
-const GREEN_LIGHT = "#E5F3EC";
+const NIGHT = "#0e1133";
+const BLUE = "#3030F9";
+const BLUE_HOVER = "#2020C8";
+const SKY = "#EAF0FF";
+const GREEN = "#0A7C4F";
+const GREEN_LIGHT = "#E3F5EC";
 const GREY = "#F1F4F7";
 const MUTED = "#64748B";
 const BORDER = "#E2E8F0";
@@ -74,7 +69,7 @@ export const formatNumber = (amount) => new Intl.NumberFormat("fr-FR").format(am
 
 // Statut de la location (seul endroit où des couleurs hors charte sont admises)
 const STATUTS = {
-  disponible: { label: "Disponible", bg: GREEN_LIGHT, color: GREEN_DEEP },
+  disponible: { label: "Disponible", bg: GREEN_LIGHT, color: GREEN },
   loue: { label: "Loué", bg: "#FDECEA", color: "#d32f2f" },
   indisponible: { label: "Indisponible", bg: "#FFF3E0", color: "#B45309" },
   en_attente: { label: "En attente", bg: "#FFF3E0", color: "#B45309" },
@@ -101,16 +96,15 @@ const Panel = ({ children, sx }) => (
 
 const SectionTitle = ({ icon: Icon, children }) => (
   <Typography component="h3" sx={{ display: "flex", alignItems: "center", gap: 1, fontFamily: FONT, fontSize: 17, fontWeight: 700, color: NIGHT, mb: 1.5 }}>
-    <Icon sx={{ fontSize: 22, color: GREEN }} />
+    <Icon sx={{ fontSize: 22, color: BLUE }} />
     {children}
   </Typography>
 );
 
-// Ligne d'information : icône + libellé à gauche, valeur à droite, séparateur discret
-const InfoRow = ({ icon: Icon, label, children }) => (
+// Ligne d'information : libellé à gauche, valeur à droite, séparateur discret
+const InfoRow = ({ label, children }) => (
   <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.25, py: 1.25, borderBottom: `1px solid ${BORDER}`, "&:last-of-type": { borderBottom: "none" } }}>
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flex: "1 1 130px", minWidth: 0 }}>
-      <Icon sx={{ fontSize: 20, color: GREEN, flexShrink: 0 }} />
+    <Box sx={{ flex: "1 1 130px", minWidth: 0 }}>
       <Typography sx={{ fontFamily: FONT, fontSize: 14, color: MUTED }}>{label}</Typography>
     </Box>
     <Typography component="div" sx={{ fontFamily: FONT, fontSize: 14.5, fontWeight: 700, color: NIGHT, textAlign: "right", overflowWrap: "anywhere", flex: "0 1 auto", ml: "auto" }}>
@@ -119,14 +113,16 @@ const InfoRow = ({ icon: Icon, label, children }) => (
   </Box>
 );
 
-const Pill = ({ children, bg = GREEN_LIGHT, color = GREEN_DEEP }) => (
+const Pill = ({ children, bg = SKY, color = BLUE }) => (
   <Box component="span" sx={{ display: "inline-block", bgcolor: bg, color, fontSize: 13, fontWeight: 700, px: 1.25, py: 0.3, borderRadius: "8px" }}>
     {children}
   </Box>
 );
 
-const openWhatsApp = () => {
-  window.open("https://wa.me/22780648383", "_blank");
+// Chiffres seuls, avec l'indicatif du Niger (227) si le numéro est saisi sans indicatif
+const toInternational = (phone) => {
+  const digits = String(phone || "").replace(/\D/g, "").replace(/^00/, "");
+  return digits.length === 8 ? `227${digits}` : digits;
 };
 
 const TABS = [
@@ -141,6 +137,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [showAllPhotos, setShowAllPhotos] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [contactOpen, setContactOpen] = useState(false);
   const scrollRef = useRef(null);
   const tabsRef = useRef(null);
   const sectionRefs = useRef({});
@@ -150,6 +147,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
     setPhotoIndex(0);
     setShowAllPhotos(false);
     setActiveTab("overview");
+    setContactOpen(false);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [selectedLocation]);
 
@@ -172,6 +170,10 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
   const visibleThumbs = overflow && !showAllPhotos ? photos.slice(0, MAX_THUMBS - 1) : photos;
   const hiddenCount = nbPhotos - (MAX_THUMBS - 1);
   const agence = loc?.agenceId && loc.agenceId.nom ? loc.agenceId : null;
+  const agenceTel = toInternational(loc?.agenceId?.telephone);
+  const contactTel = agenceTel.length >= 8 ? agenceTel : toInternational(CONTACT.telephoneHref);
+  const contactLabel = agenceTel.length >= 8 ? loc.agenceId.telephone : CONTACT.telephone;
+  const contactSubtitle = agenceTel.length >= 8 ? loc.agenceId.nom || "Agence" : "Équipe Dillanci";
 
   const tuiles = loc
     ? [
@@ -185,10 +187,10 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
 
   const complementaires = loc
     ? [
-        { label: "Étage", value: loc.etage, icon: Stairs },
-        { label: "Année de construction", value: loc.anneeConstruction, icon: CalendarMonth },
-        { label: "État général", value: loc.etatGeneral, icon: Check },
-        { label: "Accès", value: loc.acces, icon: Route },
+        { label: "Étage", value: loc.etage },
+        { label: "Année de construction", value: loc.anneeConstruction },
+        { label: "État général", value: loc.etatGeneral },
+        { label: "Accès", value: loc.acces },
       ].filter((r) => r.value)
     : [];
 
@@ -249,21 +251,13 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
     sectionRefs.current[key] = el;
   };
 
-  // Itinéraire / cartes : mêmes liens externes qu'avant
-  const googleMaps = () => {
-    if (hasGps) window.open(`https://www.google.com/maps?q=${lat},${lng}`, "_blank");
-    else window.open(`https://maps.google.com/maps/search/${encodeURIComponent(loc.adresse || loc.ville)}`, "_blank");
-  };
-  const osm = () => {
-    if (hasGps) window.open(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}&zoom=15`, "_blank");
-    else window.open(`https://www.openstreetmap.org/search?query=${encodeURIComponent(loc.adresse || loc.ville)}`, "_blank");
-  };
-  const naviguer = () => {
-    if (hasGps) window.open(`https://www.google.com/maps?q=${lat},${lng}`, "_blank");
-    else alert("Coordonnées GPS non disponibles");
+  // Google Maps sur les coordonnées du bien (le lieu + le lancement de l'itinéraire)
+  const voirSurLaCarte = () => {
+    const query = hasGps ? `${lat},${lng}` : encodeURIComponent([loc.adresse, loc.quartier, loc.ville].filter(Boolean).join(", "));
+    window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, "_blank", "noopener,noreferrer");
   };
 
-  const btnMap = { flex: "1 1 140px", height: 44, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 14.5 };
+  const btnMap = { height: 44, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 14.5 };
   // Ordre d'empilement sur petite largeur (les colonnes sont aplaties)
   const col = { display: "contents", "@container (min-width: 760px)": { display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 } };
   const ord = (n) => ({ order: n, minWidth: 0, "@container (min-width: 760px)": { order: 0 } });
@@ -340,7 +334,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                       role="tab"
                       aria-selected={on}
                       onClick={() => goTo(t.key)}
-                      sx={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: 0.75, height: 38, px: 1.5, border: "none", borderRadius: "8px", cursor: "pointer", fontFamily: FONT, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", bgcolor: on ? GREEN : "transparent", color: on ? "#fff" : NIGHT, "&:hover": { bgcolor: on ? GREEN : GREY }, "&:focus-visible": { outline: `2px solid ${GREEN}`, outlineOffset: 1 } }}
+                      sx={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: 0.75, height: 38, px: 1.5, border: "none", borderRadius: "8px", cursor: "pointer", fontFamily: FONT, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", bgcolor: on ? BLUE : "transparent", color: on ? "#fff" : NIGHT, "&:hover": { bgcolor: on ? BLUE_HOVER : GREY }, "&:focus-visible": { outline: `2px solid ${BLUE}`, outlineOffset: 1 } }}
                     >
                       <t.icon sx={{ fontSize: 19 }} />
                       {t.label}
@@ -355,7 +349,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                 {/* Galerie + présentation synthétique */}
                 <Box sx={twoCols("minmax(0, 60fr) minmax(0, 40fr)")}>
                   <Panel sx={{ p: 1.5 }}>
-                    <Box sx={{ position: "relative", height: { xs: 240, sm: 320 }, borderRadius: "12px", overflow: "hidden", bgcolor: GREEN_DEEP }}>
+                    <Box sx={{ position: "relative", height: { xs: 240, sm: 320 }, borderRadius: "12px", overflow: "hidden", bgcolor: NIGHT }}>
                       <Box sx={{ position: "absolute", inset: 0, backgroundImage: "url(/images/bien-placeholder.webp)", backgroundSize: "cover", backgroundPosition: "center" }} />
                       {currentPhoto ? (
                         <Box component="img" src={currentPhoto} alt={loc.titre} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
@@ -366,10 +360,10 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                       )}
                       {nbPhotos > 1 && (
                         <>
-                          <IconButton onClick={() => goPhoto(-1)} aria-label="Photo précédente" sx={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 38, height: 38, bgcolor: "#fff", color: NIGHT, "&:hover": { bgcolor: GREEN_LIGHT } }}>
+                          <IconButton onClick={() => goPhoto(-1)} aria-label="Photo précédente" sx={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 38, height: 38, bgcolor: "#fff", color: NIGHT, "&:hover": { bgcolor: SKY } }}>
                             <ChevronLeft />
                           </IconButton>
-                          <IconButton onClick={() => goPhoto(1)} aria-label="Photo suivante" sx={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", width: 38, height: 38, bgcolor: "#fff", color: NIGHT, "&:hover": { bgcolor: GREEN_LIGHT } }}>
+                          <IconButton onClick={() => goPhoto(1)} aria-label="Photo suivante" sx={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", width: 38, height: 38, bgcolor: "#fff", color: NIGHT, "&:hover": { bgcolor: SKY } }}>
                             <ChevronRight />
                           </IconButton>
                         </>
@@ -394,7 +388,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                               onClick={() => setPhotoIndex(index)}
                               aria-label={`Afficher la photo ${index + 1}`}
                               aria-current={selected ? "true" : undefined}
-                              sx={{ flex: "0 0 auto", width: 84, height: 60, p: 0, borderRadius: "8px", overflow: "hidden", cursor: "pointer", bgcolor: GREY, border: `2px solid ${selected ? GREEN : "transparent"}`, outline: "none", "&:focus-visible": { boxShadow: `0 0 0 2px ${GREEN}` } }}
+                              sx={{ flex: "0 0 auto", width: 84, height: 60, p: 0, borderRadius: "8px", overflow: "hidden", cursor: "pointer", bgcolor: GREY, border: `2px solid ${selected ? BLUE : "transparent"}`, outline: "none", "&:focus-visible": { boxShadow: `0 0 0 2px ${BLUE}` } }}
                             >
                               <Box component="img" src={photoSrc(image)} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                             </Box>
@@ -420,13 +414,12 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                     </Typography>
                     {(loc.adresse || quartierVille) && (
                       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.75, color: MUTED, fontFamily: FONT, fontSize: 14 }}>
-                        <LocationOn sx={{ fontSize: 18, color: GREEN, mt: "1px", flexShrink: 0 }} />
                         <span style={{ overflowWrap: "anywhere" }}>{[loc.adresse, quartierVille].filter(Boolean).join(" - ")}</span>
                       </Box>
                     )}
-                    <Box sx={{ bgcolor: GREEN_LIGHT, borderRadius: "10px", p: "12px 14px" }}>
+                    <Box sx={{ bgcolor: SKY, borderRadius: "10px", p: "12px 14px" }}>
                       <Typography sx={{ fontFamily: FONT, fontSize: 12.5, fontWeight: 600, color: MUTED }}>Loyer mensuel</Typography>
-                      <Typography sx={{ fontFamily: FONT, fontSize: "clamp(26px, 8cqw, 34px)", fontWeight: 800, color: GREEN_DEEP, lineHeight: 1.2, overflowWrap: "anywhere" }}>
+                      <Typography sx={{ fontFamily: FONT, fontSize: "clamp(26px, 8cqw, 34px)", fontWeight: 800, color: BLUE, lineHeight: 1.2, overflowWrap: "anywhere" }}>
                         {formatNumber(loyer)}{" "}
                         <Box component="span" sx={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" }}>FCFA / mois</Box>
                       </Typography>
@@ -434,13 +427,11 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                     <Box sx={{ display: "grid", gap: 0.5 }}>
                       {dispoDate && (
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1, fontFamily: FONT, fontSize: 14, color: MUTED }}>
-                          <CalendarMonth sx={{ fontSize: 18, color: GREEN }} />
                           Disponible le <b style={{ color: NIGHT }}>{dispoDate}</b>
                         </Box>
                       )}
                       {loc.reference && (
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1, fontFamily: FONT, fontSize: 14, color: MUTED }}>
-                          <Tag sx={{ fontSize: 18, color: GREEN }} />
                           Réf. : <b style={{ color: NIGHT, overflowWrap: "anywhere" }}>{loc.reference}</b>
                         </Box>
                       )}
@@ -485,7 +476,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "10px" }}>
                             {equipements.map((e) => (
                               <Box key={e.key} sx={{ display: "flex", alignItems: "center", gap: 1, bgcolor: GREY, border: `1px solid ${BORDER}`, borderRadius: "8px", p: "10px 12px", minWidth: 0 }}>
-                                <e.icon sx={{ fontSize: 22, color: GREEN, flexShrink: 0 }} />
+                                <e.icon sx={{ fontSize: 22, color: BLUE, flexShrink: 0 }} />
                                 <Typography sx={{ fontFamily: FONT, fontSize: 14, fontWeight: 600, color: NIGHT }}>{e.label}</Typography>
                               </Box>
                             ))}
@@ -497,12 +488,12 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                     <Panel sx={{ ...ord(4), display: "flex", flexDirection: "column" }}>
                       <Box ref={setRef("loc")} sx={{ scrollMarginTop: 80 }}>
                         <SectionTitle icon={LocationOn}>Localisation et géolocalisation</SectionTitle>
-                        {loc.ville && <InfoRow icon={Apartment} label="Ville">{loc.ville}</InfoRow>}
-                        <InfoRow icon={MapIcon} label="Quartier">{loc.quartier || "Quartier non spécifié"}</InfoRow>
-                        <InfoRow icon={Home} label="Adresse">{loc.adresse || "Adresse non spécifiée"}</InfoRow>
-                        {loc.codePostal && <InfoRow icon={Tag} label="Code postal">{loc.codePostal}</InfoRow>}
+                        {loc.ville && <InfoRow label="Ville">{loc.ville}</InfoRow>}
+                        <InfoRow label="Quartier">{loc.quartier || "Quartier non spécifié"}</InfoRow>
+                        <InfoRow label="Adresse">{loc.adresse || "Adresse non spécifiée"}</InfoRow>
+                        {loc.codePostal && <InfoRow label="Code postal">{loc.codePostal}</InfoRow>}
                         {loc.coordonnees && (
-                          <InfoRow icon={GpsFixed} label="Coordonnées GPS">
+                          <InfoRow label="Coordonnées GPS">
                             <Box component="span" sx={{ display: "block" }}>Lat : {lat || "N/A"} / Lng : {lng || "N/A"}</Box>
                             {hasGps && decimalToDMS(lat, "lat") && decimalToDMS(lng, "lon") && (
                               <Box component="span" sx={{ display: "block", fontSize: 12.5, fontWeight: 500, color: MUTED, mt: 0.25 }}>
@@ -511,19 +502,9 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                             )}
                           </InfoRow>
                         )}
-                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5 }}>
-                          <Button disableElevation startIcon={<MapIcon />} onClick={googleMaps} sx={{ ...btnMap, bgcolor: GREY, color: GREEN, "&:hover": { bgcolor: GREEN_LIGHT } }}>
-                            Google Maps
-                          </Button>
-                          <Button disableElevation startIcon={<OpenInNew />} onClick={osm} sx={{ ...btnMap, bgcolor: GREY, color: GREEN, "&:hover": { bgcolor: GREEN_LIGHT } }}>
-                            OpenStreetMap
-                          </Button>
-                          {loc.coordonnees && (
-                            <Button variant="contained" disableElevation startIcon={<Directions />} onClick={naviguer} sx={{ ...btnMap, bgcolor: GREEN, color: "#fff", "&:hover": { bgcolor: GREEN_DEEP } }}>
-                              Naviguer
-                            </Button>
-                          )}
-                        </Box>
+                        <Button fullWidth variant="contained" disableElevation startIcon={<MapIcon />} onClick={voirSurLaCarte} sx={{ ...btnMap, mt: 1.5, bgcolor: BLUE, color: "#fff", "&:hover": { bgcolor: BLUE_HOVER } }}>
+                          Voir sur la carte / Itinéraire
+                        </Button>
                       </Box>
                     </Panel>
                   </Box>
@@ -536,8 +517,8 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                         {tuiles.length > 0 && (
                           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px" }}>
                             {tuiles.map((t) => (
-                              <Box key={t.label} sx={{ bgcolor: GREEN_LIGHT, borderRadius: "10px", p: "12px", minWidth: 0 }}>
-                                <t.icon sx={{ fontSize: 26, color: GREEN }} />
+                              <Box key={t.label} sx={{ bgcolor: SKY, borderRadius: "10px", p: "12px", minWidth: 0 }}>
+                                <t.icon sx={{ fontSize: 26, color: BLUE }} />
                                 <Typography sx={{ fontFamily: FONT, fontSize: 20, fontWeight: 800, color: NIGHT, lineHeight: 1.2, mt: 0.5, overflowWrap: "anywhere" }}>{t.value}</Typography>
                                 <Typography sx={{ fontFamily: FONT, fontSize: 13, color: MUTED }}>{t.label}</Typography>
                               </Box>
@@ -547,7 +528,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                         {complementaires.length > 0 && (
                           <Box sx={{ mt: 1.5 }}>
                             {complementaires.map((r) => (
-                              <InfoRow key={r.label} icon={r.icon} label={r.label}>{r.value}</InfoRow>
+                              <InfoRow key={r.label} label={r.label}>{r.value}</InfoRow>
                             ))}
                           </Box>
                         )}
@@ -558,41 +539,41 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                       <Box ref={setRef("cond")} sx={{ scrollMarginTop: 80 }}>
                         <Box sx={{ bgcolor: GREY, borderBottom: `1px solid ${BORDER}`, p: "12px 16px" }}>
                           <Typography component="h3" sx={{ display: "flex", alignItems: "center", gap: 1, fontFamily: FONT, fontSize: 17, fontWeight: 700, color: NIGHT }}>
-                            <Info sx={{ fontSize: 22, color: GREEN }} />
+                            <Info sx={{ fontSize: 22, color: BLUE }} />
                             Informations pratiques
                           </Typography>
                         </Box>
                         <Box sx={{ p: "4px 16px 8px" }}>
-                          {dispoDate && <InfoRow icon={CalendarMonth} label="Date de disponibilité">{dispoDate}</InfoRow>}
-                          <InfoRow icon={Schedule} label="Durée minimale">{loc.dureeMinimale ? `${loc.dureeMinimale} mois` : "Non spécifiée"}</InfoRow>
-                          {loc.dureeMaximale ? <InfoRow icon={Schedule} label="Durée maximale">{`${loc.dureeMaximale} mois`}</InfoRow> : null}
-                          <InfoRow icon={Receipt} label="Charges incluses">
-                            <Pill bg={loc.chargesIncluses ? GREEN_LIGHT : "#FFF3E0"} color={loc.chargesIncluses ? GREEN_DEEP : "#B45309"}>{loc.chargesIncluses ? "Oui" : "Non"}</Pill>
+                          {dispoDate && <InfoRow label="Date de disponibilité">{dispoDate}</InfoRow>}
+                          <InfoRow label="Durée minimale">{loc.dureeMinimale ? `${loc.dureeMinimale} mois` : "Non spécifiée"}</InfoRow>
+                          {loc.dureeMaximale ? <InfoRow label="Durée maximale">{`${loc.dureeMaximale} mois`}</InfoRow> : null}
+                          <InfoRow label="Charges incluses">
+                            <Pill bg={loc.chargesIncluses ? GREEN_LIGHT : "#FFF3E0"} color={loc.chargesIncluses ? GREEN : "#B45309"}>{loc.chargesIncluses ? "Oui" : "Non"}</Pill>
                           </InfoRow>
-                          <InfoRow icon={Chair} label="Logement">{loc.meuble ? "Meublé" : "Non meublé"}</InfoRow>
-                          <InfoRow icon={Tag} label="Référence">{loc.reference || "Non spécifiée"}</InfoRow>
+                          <InfoRow label="Logement">{loc.meuble ? "Meublé" : "Non meublé"}</InfoRow>
+                          <InfoRow label="Référence">{loc.reference || "Non spécifiée"}</InfoRow>
                         </Box>
                       </Box>
                     </Panel>
 
                     <Panel sx={{ ...ord(6), p: 0, overflow: "hidden" }}>
-                      <Box sx={{ bgcolor: GREEN_DEEP, color: "#fff", p: "12px 16px" }}>
+                      <Box sx={{ bgcolor: NIGHT, color: "#fff", p: "12px 16px" }}>
                         <Typography component="h3" sx={{ display: "flex", alignItems: "center", gap: 1, fontFamily: FONT, fontSize: 17, fontWeight: 700, color: "#fff" }}>
                           <Payments sx={{ fontSize: 22 }} />
                           Informations financières
                         </Typography>
                       </Box>
                       <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.25 }}>
-                        <Box sx={{ bgcolor: GREEN_LIGHT, borderRadius: "10px", p: "12px 14px" }}>
+                        <Box sx={{ bgcolor: SKY, borderRadius: "10px", p: "12px 14px" }}>
                           <Typography sx={{ fontFamily: FONT, fontSize: 13, fontWeight: 600, color: MUTED }}>Loyer mensuel</Typography>
-                          <Typography sx={{ fontFamily: FONT, fontSize: "clamp(24px, 7cqw, 32px)", fontWeight: 800, color: GREEN_DEEP, lineHeight: 1.2, overflowWrap: "anywhere" }}>
+                          <Typography sx={{ fontFamily: FONT, fontSize: "clamp(24px, 7cqw, 32px)", fontWeight: 800, color: BLUE, lineHeight: 1.2, overflowWrap: "anywhere" }}>
                             {formatNumber(loyer)}{" "}
                             <Box component="span" sx={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" }}>FCFA / mois</Box>
                           </Typography>
                         </Box>
                         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 1, flexWrap: "wrap", borderBottom: `1px solid ${BORDER}`, pb: 1.25 }}>
                           <Typography sx={{ fontFamily: FONT, fontSize: 14, color: MUTED, display: "flex", alignItems: "center", gap: 1 }}>
-                            <Savings sx={{ fontSize: 20, color: GREEN }} /> Caution
+                            Caution
                           </Typography>
                           <Typography sx={{ fontFamily: FONT, fontSize: 15, fontWeight: 800, color: NIGHT }}>
                             {formatNumber(loc.caution || 0)} <Box component="span" sx={{ fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap" }}>FCFA</Box>
@@ -601,9 +582,9 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 1, flexWrap: "wrap", borderBottom: `1px solid ${BORDER}`, pb: 1.25 }}>
                           <Box>
                             <Typography sx={{ fontFamily: FONT, fontSize: 14, color: MUTED, display: "flex", alignItems: "center", gap: 1 }}>
-                              <Receipt sx={{ fontSize: 20, color: GREEN }} /> Charges mensuelles
+                              Charges mensuelles
                             </Typography>
-                            <Typography sx={{ fontFamily: FONT, fontSize: 12, color: MUTED, ml: 3.5 }}>
+                            <Typography sx={{ fontFamily: FONT, fontSize: 12, color: MUTED }}>
                               Charges {loc.chargesIncluses ? "(incluses)" : "(non incluses)"}
                             </Typography>
                           </Box>
@@ -613,7 +594,7 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                         </Box>
                         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 1, flexWrap: "wrap", bgcolor: GREY, borderRadius: "10px", p: "12px 14px" }}>
                           <Typography sx={{ fontFamily: FONT, fontSize: 14.5, fontWeight: 700, color: NIGHT }}>Total mensuel</Typography>
-                          <Typography sx={{ fontFamily: FONT, fontSize: 18, fontWeight: 800, color: GREEN_DEEP }}>
+                          <Typography sx={{ fontFamily: FONT, fontSize: 18, fontWeight: 800, color: BLUE }}>
                             {formatNumber(loyer + charges)} <Box component="span" sx={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>FCFA</Box>
                           </Typography>
                         </Box>
@@ -624,19 +605,19 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
                       <Panel sx={ord(7)}>
                         <SectionTitle icon={Business}>Agence</SectionTitle>
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
-                          <Box sx={{ width: 48, height: 48, borderRadius: "10px", bgcolor: GREEN_LIGHT, color: GREEN_DEEP, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          <Box sx={{ width: 48, height: 48, borderRadius: "10px", bgcolor: SKY, color: BLUE, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                             <Business sx={{ fontSize: 26 }} />
                           </Box>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography sx={{ fontFamily: FONT, fontSize: 16, fontWeight: 800, color: NIGHT, overflowWrap: "anywhere" }}>{agence.nom}</Typography>
                             {agence.telephone && (
-                              <Box component="a" href={`tel:${String(agence.telephone).replace(/\s+/g, "")}`} sx={{ display: "flex", alignItems: "center", gap: 0.5, color: GREEN, textDecoration: "none", fontFamily: FONT, fontSize: 14.5, fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
+                              <Box component="a" href={`tel:${String(agence.telephone).replace(/\s+/g, "")}`} sx={{ display: "flex", alignItems: "center", gap: 0.5, color: BLUE, textDecoration: "none", fontFamily: FONT, fontSize: 14.5, fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
                                 <Phone sx={{ fontSize: 17 }} />
                                 {agence.telephone}
                               </Box>
                             )}
                             {agence.email && (
-                              <Box component="a" href={`mailto:${agence.email}`} sx={{ display: "flex", alignItems: "center", gap: 0.5, color: GREEN, textDecoration: "none", fontFamily: FONT, fontSize: 14, overflowWrap: "anywhere", "&:hover": { textDecoration: "underline" } }}>
+                              <Box component="a" href={`mailto:${agence.email}`} sx={{ display: "flex", alignItems: "center", gap: 0.5, color: BLUE, textDecoration: "none", fontFamily: FONT, fontSize: 14, overflowWrap: "anywhere", "&:hover": { textDecoration: "underline" } }}>
                                 <Email sx={{ fontSize: 17 }} />
                                 {agence.email}
                               </Box>
@@ -666,8 +647,8 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
             variant="outlined"
             disableElevation
             startIcon={<Phone />}
-            onClick={openWhatsApp}
-            sx={{ flex: "1 1 180px", height: 48, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 15, border: `1.5px solid ${GREEN}`, color: GREEN, bgcolor: "#fff", "&:hover": { border: `1.5px solid ${GREEN_DEEP}`, bgcolor: GREEN_LIGHT } }}
+            onClick={() => setContactOpen(true)}
+            sx={{ flex: "1 1 180px", height: 48, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 15, border: `1.5px solid ${BLUE}`, color: BLUE, bgcolor: "#fff", "&:hover": { border: `1.5px solid ${BLUE_HOVER}`, bgcolor: SKY } }}
           >
             Contacter l'agence
           </Button>
@@ -675,13 +656,52 @@ const LocationDetailDrawer = ({ open, onClose, selectedLocation }) => {
             variant="contained"
             disableElevation
             startIcon={<Event />}
-            onClick={openWhatsApp}
-            sx={{ flex: "1 1 180px", height: 48, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 15, bgcolor: GREEN, color: "#fff", "&:hover": { bgcolor: GREEN_DEEP } }}
+            onClick={() => setContactOpen(true)}
+            sx={{ flex: "1 1 180px", height: 48, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 15, bgcolor: BLUE, color: "#fff", "&:hover": { bgcolor: BLUE_HOVER } }}
           >
             Demander une visite
           </Button>
         </Box>
       )}
+
+      {/* Petite fenêtre de contact : appel ou WhatsApp */}
+      <Dialog
+        open={contactOpen}
+        onClose={() => setContactOpen(false)}
+        maxWidth={false}
+        aria-labelledby="contact-location-title"
+        PaperProps={{ sx: { width: "calc(100% - 32px)", maxWidth: 360, m: 2, borderRadius: "16px", bgcolor: "#fff", color: NIGHT, overflow: "hidden", boxShadow: "0 16px 40px rgba(14,17,51,0.28)", fontFamily: FONT } }}
+      >
+        <Box sx={{ position: "relative", bgcolor: NIGHT, color: "#fff", textAlign: "center", px: 2.5, pt: 3, pb: 2.5 }}>
+          <IconButton onClick={() => setContactOpen(false)} aria-label="Fermer" sx={{ position: "absolute", top: 8, right: 8, width: 36, height: 36, bgcolor: "rgba(255,255,255,0.14)", color: "#fff", "&:hover": { bgcolor: "rgba(255,255,255,0.26)" } }}>
+            <Close sx={{ fontSize: 20 }} />
+          </IconButton>
+          <Box sx={{ width: 52, height: 52, borderRadius: "16px", bgcolor: BLUE, display: "flex", alignItems: "center", justifyContent: "center", mx: "auto", mb: 1.5 }}>
+            <Phone sx={{ fontSize: 28, color: "#fff" }} />
+          </Box>
+          <Typography id="contact-location-title" component="h2" sx={{ fontFamily: FONT, fontSize: 18, fontWeight: 800, lineHeight: 1.3, color: "#fff" }}>
+            Contacter
+          </Typography>
+          <Typography sx={{ fontFamily: FONT, fontSize: 13.5, color: "rgba(255,255,255,0.8)", mt: 0.5, lineHeight: 1.4, overflowWrap: "anywhere" }}>
+            {contactSubtitle}
+          </Typography>
+        </Box>
+        <Box sx={{ p: 2 }}>
+          <Box sx={{ bgcolor: SKY, borderRadius: "12px", p: 2, textAlign: "center" }}>
+            <Typography sx={{ fontFamily: FONT, fontSize: { xs: 22, sm: 24 }, fontWeight: 800, color: NIGHT, lineHeight: 1.2, whiteSpace: "nowrap" }}>
+              {contactLabel}
+            </Typography>
+            <Box sx={{ display: "flex", gap: 1, mt: 2 }}>
+              <Button component="a" href={`tel:+${contactTel}`} disableElevation variant="contained" startIcon={<Call />} sx={{ flex: 1, minWidth: 0, height: 46, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 15, bgcolor: BLUE, color: "#fff", "&:hover": { bgcolor: BLUE_HOVER } }}>
+                Appeler
+              </Button>
+              <Button component="a" href={`https://wa.me/${contactTel}`} target="_blank" rel="noopener noreferrer" disableElevation variant="contained" startIcon={<WhatsApp />} sx={{ flex: 1, minWidth: 0, height: 46, borderRadius: "10px", textTransform: "none", fontFamily: FONT, fontWeight: 700, fontSize: 15, bgcolor: BLUE, color: "#fff", "&:hover": { bgcolor: "#086640" } }}>
+                WhatsApp
+              </Button>
+            </Box>
+          </Box>
+        </Box>
+      </Dialog>
     </Drawer>
   );
 };
